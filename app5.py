@@ -7,16 +7,17 @@ Menjawab 6 pertanyaan analitik (pola akreditasi TS-2 / TS-1 / TS):
   4. Dana penelitian per TS (internal vs eksternal) + usulan biaya PkM
   5. Jumlah & nama DTPR yang memiliki penelitian, PkM, publikasi, dan HKI
   6. Kegiatan penelitian, PkM, publikasi, dan HKI setiap dosen (portofolio)
+  7. Berapa kali setiap DTPR menjadi ketua penelitian dan PkM per TS (tambahan)
 
 DATA TIDAK DISIMPAN DI KODE INI. Data dimasukkan sendiri lewat sidebar:
   • Excel (.xlsx) – satu file berisi beberapa sheet, atau
   • CSV (.csv)   – satu tabel per file (boleh upload beberapa file sekaligus).
 Setiap tabel dicari dari judul kolomnya, jadi urutan sheet/file, posisi tabel, dan sel yang digabung tidak masalah:
   • PKM1 (rekap DTPR)              : kolom "Nama DTPR" + "Nomer PKM yang mendapat HKI / Diadopsi"
-  • PKM2 (data PkM)                : kolom "Judul Pengabdian"
+  • PKM2 (data PkM)                : kolom "Judul Pengabdian" (kolom "Ketua" sebelum "Nama" tim bila ada)
   • Jumlah PKM (ringkasan)         : sel "TS-2 / TS-1 / TS" + tahun, "Jumlah PKM yang mendapatkan HKI", dst.
   • Jumlah penelitian per dosen    : kolom "Nama Dosen" + "Total Penelitian"
-  • Data Laporan Penelitian        : kolom "Judul Penelitian"
+  • Data Laporan Penelitian        : kolom "Judul Penelitian" (kolom "Ketua" sebelum "Dosen" bila ada)
   • Tabel 3.C.2 Publikasi Penelitian: kolom "Judul Publikasi"
 Isi yang salah format dirapikan otomatis bila aman, dan semuanya dicatat di halaman "Cek Data".
 Kolom NIDN/NIM/NIK dihiraukan. Baris "Jumlah"/"TOTAL" di bawah tabel tidak dihitung sebagai data.
@@ -469,6 +470,8 @@ def baca_pkm(grid, ctx):
             "nama": ambil_kolom(sub, "nama") if punya_sub else None,
             "nid": (ambil_kolom(sub, "nidn") or ambil_kolom(sub, "nim") or ambil_kolom(sub, "nik")) if punya_sub else None,
             "prodi": (ambil_kolom(sub, "prodi") or ambil_kolom(sub, "jurusan")) if punya_sub else None,
+            # TAMBAHAN: kolom Ketua (di sub-header sebelum "Nama", atau di header utama)
+            "ketua": (ambil_kolom(sub, "ketua") if punya_sub else None) or ambil_kolom(h, "ketua"),
         }
         ts_kol = kolom_ts(h)
         kol_tim = [k[x] for x in ("nama", "nid", "prodi") if k[x]]
@@ -503,6 +506,12 @@ def baca_pkm(grid, ctx):
                 tim.append({"Nama": nama, "Prodi": prodi, "No_PkM": b["no"],
                             "Sel": ctx.sel(r, k["prodi"] or k["nama"] or k["nid"])})
             prodi_unik = sorted({t["Prodi"] for t in tim if t["Prodi"]})
+            # TAMBAHAN: ketua PkM (sel Ketua biasanya digabung untuk semua baris satu kegiatan)
+            ketua = ""
+            if k["ketua"]:
+                rk_, vk_ = ambil(grid, br, k["ketua"])
+                ctx.lihat(T, "Ketua", vk_)
+                ketua = rapikan_nama(ctx, rk_, k["ketua"], T, "Ketua", vk_) if vk_ is not None else ""
             ts_flag = [t for t, c in ts_kol.items() if ada_bendera(grid, br, c)]
             hasil.append({
                 "No": b["no"], "Tahun": th, "Judul": teks(ctx, T, "Judul", grid.get((br[0], c0)), "(judul kosong)"),
@@ -517,6 +526,7 @@ def baca_pkm(grid, ctx):
                 "TS_Flag": ts_flag[0] if ts_flag else None,
                 "Jumlah_Tim": len(tim), "Prodi_Tim": ", ".join(prodi_unik) or "-",
                 "Tim": "; ".join(t["Nama"] or "(nama kosong)" for t in tim) or "-",
+                "Ketua": ketua or "-",
                 "_tim": tim, "_sel": sel,
             })
         ctx.pesan.append(f"Tabel PkM ditemukan di baris {r0}: {len(hasil) - awal} kegiatan.")
@@ -535,7 +545,8 @@ def baca_penelitian(grid, ctx):
         k = {"no": kiri, "tahun": ambil_kolom(h, "tahun"), "dosen": ambil_kolom(h, "dosen"),
              "hki": next((c for c, t in h.items() if t == "hki"), None), "internal": ambil_kolom(h, "internal"),
              "eksternal": ambil_kolom(h, "eksternal"), "mhs": ambil_kolom(h, "mahasiswa"),
-             "kategori": ambil_kolom(h, "kategori"), "infokom": ambil_kolom(h, "infokom")}
+             "kategori": ambil_kolom(h, "kategori"), "infokom": ambil_kolom(h, "infokom"),
+             "ketua": ambil_kolom(h, "ketua")}  # TAMBAHAN: kolom Ketua sebelum Dosen
         ts_pen = kolom_ts(h, lambda c: "hki" not in grup.get(c, ""))
         ts_hki = kolom_ts(h, lambda c: "hki" in grup.get(c, ""))
         awal = len(hasil)
@@ -551,6 +562,12 @@ def baca_penelitian(grid, ctx):
                     dosen += daftar_nama(ctx, r, k["dosen"], T, "Dosen", grid.get((r, k["dosen"])))
             if not dosen:
                 ctx.lihat(T, "Dosen", None)
+            # TAMBAHAN: ketua penelitian
+            ketua = ""
+            if k["ketua"]:
+                rk_, vk_ = ambil(grid, br, k["ketua"])
+                ctx.lihat(T, "Ketua", vk_)
+                ketua = rapikan_nama(ctx, rk_, k["ketua"], T, "Ketua", vk_) if vk_ is not None else ""
             for kol, label in [(k["mhs"], "Melibatkan mahasiswa SI"), (k["infokom"], "Bertema Infokom"), (k["hki"], "HKI")]:
                 ctx.lihat(T, label, ambil(grid, br, kol)[1])
             ts_flag = [t for t, c in ts_pen.items() if ada_bendera(grid, br, c)]
@@ -558,6 +575,7 @@ def baca_penelitian(grid, ctx):
                 "No": b["no"], "Tahun": baca_tahun(ctx, rt, k["tahun"], T, vt),
                 "Judul": teks(ctx, T, "Judul", grid.get((br[0], c0)), "(judul kosong)"),
                 "Dosen": "; ".join(dict.fromkeys(dosen)) or "-",
+                "Ketua": ketua or "-",
                 "HKI": any(ada_bendera(grid, br, c) for c in ts_hki.values()) or ada_bendera(grid, br, k["hki"]),
                 "Dana_Internal": baca_uang(ctx, ri, k["internal"], T, "Dana Internal", vi),
                 "Dana_Eksternal": baca_uang(ctx, re_, k["eksternal"], T, "Dana Eksternal", ve),
@@ -1096,8 +1114,13 @@ def bangun_relasi(pkm, pen, pub, rpkm, rpen):
     """Untuk setiap DTPR: nomor penelitian, nomor PkM, dan indeks publikasi miliknya."""
     dtpr, sumber = daftar_dtpr(rpkm, rpen, pen, pub)
     teks_pen = [huruf_saja(d) for d in pen.get("Dosen", [])]
+    # TAMBAHAN: nama ketua ikut dicocokkan (bila ketua tidak tertulis lagi di kolom Dosen / Nama tim)
+    if "Ketua" in pen:
+        teks_pen = [t + " " + huruf_saja(kt if kt != "-" else "") for t, kt in zip(teks_pen, pen["Ketua"])]
     teks_pub = [huruf_saja(d) for d in pub.get("Penulis_Asli", [])]
     kunci_tim = [{kunci_nama(t["Nama"]) for t in tim} for tim in pkm.get("_tim", [])]
+    if "Ketua" in pkm:  # TAMBAHAN
+        kunci_tim = [kt_ | ({kunci_nama(kt)} if kt and kt != "-" else set()) for kt_, kt in zip(kunci_tim, pkm["Ketua"])]
     nomor_rpen = {}
     for _, r in rpen.iterrows():
         k = kunci_nama(r["Nama_Dosen"])
@@ -1381,8 +1404,8 @@ def jenis_kategori(s) -> str:
 # ---------------------------------------------------------------------------
 # Bantuan halaman
 # ---------------------------------------------------------------------------
-DETAIL_PKM = ["No", "Tahun", "TS", "Judul", "Tim", "Kategori", "Skema", "Usulan_Biaya", "HKI", "Adopsi"]
-DETAIL_PEN = ["No", "Tahun", "TS", "Judul", "Dosen", "Kategori", "Dana_Internal", "Dana_Eksternal", "HKI"]
+DETAIL_PKM = ["No", "Tahun", "TS", "Judul", "Ketua", "Tim", "Kategori", "Skema", "Usulan_Biaya", "HKI", "Adopsi"]
+DETAIL_PEN = ["No", "Tahun", "TS", "Judul", "Ketua", "Dosen", "Kategori", "Dana_Internal", "Dana_Eksternal", "HKI"]
 DETAIL_PUB = ["No", "TS", "Judul", "Dosen", "Jenis", "Total_Sitasi", "Link"]
 
 
@@ -1398,7 +1421,7 @@ def data_ts(nama):
 
 
 JUDUL = {1: "HKI & Adopsi", 2: "Publikasi per Kategori Jurnal", 3: "Sitasi Publikasi", 4: "Dana Penelitian & PkM",
-         5: "DTPR & Luarannya", 6: "Portofolio Dosen"}
+         5: "DTPR & Luarannya", 6: "Portofolio Dosen", 7: "Ketua Penelitian & PkM"}
 
 
 def pertanyaan(no, teks_):
@@ -2554,6 +2577,82 @@ def halaman_portofolio():
 
 
 # ---------------------------------------------------------------------------
+# TAMBAHAN: Pertanyaan 7 – DTPR yang menjadi ketua penelitian & PkM
+# ---------------------------------------------------------------------------
+def kegiatan_ketua_dtpr():
+    """Gabungan PkM + penelitian (sesuai TS di sidebar) yang ketuanya DTPR. Ketua non-DTPR tidak diambil."""
+    dtpr = {d["_kunci"]: d["Nama"] for d in st.session_state.get("relasi", [])}
+    baris = []
+    for jenis_, df in [("PkM", data_ts("pkm")), ("Penelitian", data_ts("pen"))]:
+        if df.empty or "Ketua" not in df.columns:
+            continue
+        for _, r in df.iterrows():
+            k = kunci_nama(r["Ketua"]) if r["Ketua"] and r["Ketua"] != "-" else None
+            if k in dtpr:
+                baris.append({"No": r["No"], "Tahun": r["Tahun"], "TS": r["TS"], "Judul": r["Judul"],
+                              "Ketua": dtpr[k], "PkM": jenis_ == "PkM", "Penelitian": jenis_ == "Penelitian",
+                              "Tim": r["Tim"] if jenis_ == "PkM" else r["Dosen"],
+                              "Kategori": r.get("Kategori", "-"), "Skema": r.get("Skema", "-") if jenis_ == "PkM" else "-",
+                              "HKI": bool(r["HKI"]), "Adopsi": bool(r.get("Adopsi", False)) if jenis_ == "PkM" else False})
+    return pd.DataFrame(baris)
+
+
+def halaman_ketua():
+    pertanyaan(7, "Berapa kali setiap DTPR menjadi ketua penelitian dan PkM per TS, dan apakah jumlahnya naik?")
+    relasi = st.session_state.get("relasi", [])
+    if not relasi:
+        st.warning("Daftar DTPR belum ada. Upload tabel PKM1 (kolom 'Nama DTPR') atau tabel penelitian per dosen.")
+        return
+    keg = kegiatan_ketua_dtpr()
+    ts = ts_aktif()
+    st.caption("Hanya ketua yang termasuk DTPR yang dihitung; ketua dari luar DTPR tidak ditampilkan.")
+    if keg.empty:
+        st.info("Belum ada DTPR yang tercatat sebagai ketua. Isi kolom Ketua di tabel PKM2 (sebelum Nama tim) dan "
+                "tabel laporan penelitian (sebelum Dosen), lalu upload ulang file.")
+
+    # Insight: apakah jumlah DTPR yang menjadi ketua dan kegiatan yang diketuai DTPR naik?
+    if len(ts) > 1:
+        kartu_ = []
+        for jenis_ in ["PkM", "Penelitian"]:
+            sub = keg[keg[jenis_]] if not keg.empty else keg
+            n_keg = [int((sub["TS"] == t).sum()) if not sub.empty else 0 for t in ts]
+            kata = "PkM" if jenis_ == "PkM" else "penelitian"
+            kartu_.append(kartu_tren(f"{jenis_} yang diketuai DTPR", n_keg, f"Jumlah {kata} yang diketuai DTPR",
+                                     f"Pertahankan jumlah {kata} yang diketuai DTPR.",
+                                     f"{jenis_} yang diketuai DTPR berkurang. Buka skema hibah internal dan "
+                                     "dampingi DTPR menyusun usulan sebagai ketua."))
+        scorecard(kartu_, per_baris=4)
+
+    # Tren per dosen: berapa kali dosen menjadi ketua PkM dan penelitian per TS
+    judul_tren()
+    nama = sorted({d["Nama"] for d in relasi}, key=str.lower)
+    pilih = st.selectbox("Pilih dosen", nama, key="ketua_dosen")
+    milik = keg[keg["Ketua"] == pilih] if not keg.empty else keg
+    tren, nilai = [], {}
+    for jenis_ in ["PkM", "Penelitian"]:
+        nilai[jenis_] = []
+        for t in ts:
+            sub = milik[(milik[jenis_]) & (milik["TS"] == t)] if not milik.empty else milik
+            nilai[jenis_].append(len(sub))
+            tren.append({"TS": t, "Seri": jenis_, "Nilai": len(sub)})
+    if len(ts) > 1:
+        scorecard([kartu_tren(f"Ketua {j}: {pilih}", nilai[j], f"Jumlah {j if j == 'PkM' else 'penelitian'} yang diketuai",
+                              "Pertahankan.", "Dorong untuk kembali mengusulkan sebagai ketua di TS berikutnya.")
+                   for j in ["PkM", "Penelitian"]], per_baris=4, judul=f"Scorecard insight: {pilih}")
+    tampil_tren(st, tren, f"Jumlah menjadi ketua per TS: {pilih}", satuan="Kali menjadi ketua")
+
+    # Tabel kegiatan yang diketuai dosen terpilih
+    st.subheader(f"Kegiatan yang diketuai: {pilih}")
+    if milik.empty:
+        st.caption("Tidak ada kegiatan yang diketuai dosen ini pada rentang TS yang dipilih.")
+    else:
+        d = siapkan_tampil(milik.sort_values(["Tahun", "No"])).drop(columns=["HKI", "Adopsi"], errors="ignore")
+        for j in ["PkM", "Penelitian"]:  # tanda ✓ sama seperti kolom HKI/Adopsi di tabel lain
+            d[j] = d[j].map({True: "✓", False: ""})
+        st.dataframe(d, hide_index=True, width="stretch", column_config=KONFIG_KOLOM)
+
+
+# ---------------------------------------------------------------------------
 # Halaman 5 – Cek Data
 # ---------------------------------------------------------------------------
 def bandingkan_ringkasan(ringkas, pkm, pen) -> pd.DataFrame:
@@ -2691,11 +2790,11 @@ def buat_template() -> bytes:
                                      "Jumlah PKM bertema INFOKOM yang diadopsi"]}, teks_kolom=("C", "E"))
     sheet("data pkm2", "PKM2", {
         2: ["No", "TAHUN", "Judul Pengabdian", "Kategori Pengabdian", "Skema Pengabdian", "Lokasi Pengabdian",
-            "Tim Pelaksana", None, None, "Mitra", "Usulan Biaya", "HKI", "Adopsi", "PkM yang melibatkan Mahasiswa",
+            None, "Tim Pelaksana", None, None, "Mitra", "Usulan Biaya", "HKI", "Adopsi", "PkM yang melibatkan Mahasiswa",
             "PkM yang melibatkan Alumni dan Tendik", "Multi Program Studi", "Teknologi Tepat Guna (TTG)",
             "pengembangan IPTEKS", "Jml PkM yang Mendapatkan HKI", "TS 2", "TS 1", "TS"],
-        3: [None] * 6 + ["Nama", "NIDN/NIM/NIK", "Jurusan/Prodi"]},
-        gabung=["G2:I2"] + [f"{c}2:{c}3" for c in "ABCDEFJKLMNOPQRSTUV"])
+        3: [None] * 6 + ["Ketua", "Nama", "NIDN/NIM/NIK", "Jurusan/Prodi"]},
+        gabung=["H2:J2"] + [f"{c}2:{c}3" for c in "ABCDEFKLMNOPQRSTUVW"])
     ws = sheet("jumlah pkm", "Jumlah PKM", {2: ["TS", "Tahun", "Jumlah PKM"]})
     for r, t in enumerate(URUT_TS, start=3):
         ws.cell(r, 1, t)
@@ -2705,10 +2804,10 @@ def buat_template() -> bytes:
     sheet("jumlah penelitian", "Jumlah Penelitian bertema INFOKOM",
           {2: ["Nama Dosen", "Penelitian Nomer ke-", "Total Penelitian"]}, teks_kolom=("B",))
     sheet("laporan penelitian", "Tabel Data Laporan Penelitian Dosen", {
-        2: [None] * 10 + ["Jumlah Penelitian", None, None, "Jumlah HKI", None, None],
-        3: ["No", "Tahun Penelitian", "Judul Penelitian", "Dosen", "HKI", "Dana Internal", "Dana Eksternal",
+        2: [None] * 11 + ["Jumlah Penelitian", None, None, "Jumlah HKI", None, None],
+        3: ["No", "Tahun Penelitian", "Judul Penelitian", "Ketua", "Dosen", "HKI", "Dana Internal", "Dana Eksternal",
             "Penelitian yang melibatkan mahasiswa Sistem Informasi", "Kategori", "Bertema Infokom",
-            "TS-2", "TS-1", "TS", "TS-2", "TS-1", "TS"]}, gabung=["K2:M2", "N2:P2"])
+            "TS-2", "TS-1", "TS", "TS-2", "TS-1", "TS"]}, gabung=["L2:N2", "O2:Q2"])
     sheet("Publikasi Penelitian", "Tabel 3.C.2 Publikasi Penelitian", {
         3: ["No", "Nama DTPR", "Judul Publikasi", "Jenis Publikasi (IB/I/S1,S2,S3,S4,T)", "Tahun Terbit (beri tanda √)",
             None, None, "Link bukti", "SITASI (beri tanda √)", None, None, "jumlah sitasi", None, None],
@@ -2783,6 +2882,7 @@ def main():
             st.Page(halaman_dana, title="4 · Dana", icon=":material/payments:", url_path="dana"),
             st.Page(halaman_dtpr, title="5 · DTPR & Luaran", icon=":material/groups:", url_path="dtpr"),
             st.Page(halaman_portofolio, title="6 · Portofolio Dosen", icon=":material/person_search:", url_path="portofolio"),
+            st.Page(halaman_ketua, title="7 · Ketua Penelitian & PkM", icon=":material/military_tech:", url_path="ketua"),
         ],
         "Data": [st.Page(halaman_cek, title="Cek Data", icon=":material/fact_check:", url_path="cek-data")],
     }).run()
